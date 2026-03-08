@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>VR Car Analog</title>
+<style>
+body{background:black;color:white;font-size:40px;text-align:center;}
+button{font-size:40px;padding:20px;margin:20px;}
+</style>
+</head>
+<body>
+<button onclick="startVR()">ENTER VR</button>
+
+<script>
+const CAR_IP = "192.168.1.77"; // вставь IP ESP32
+
+async function startVR(){
+ if(!navigator.xr){ alert("WebXR not supported"); return; }
+
+ const session = await navigator.xr.requestSession("immersive-vr")
+ const canvas = document.createElement("canvas")
+ document.body.appendChild(canvas)
+ const gl = canvas.getContext("webgl",{xrCompatible:true})
+ await gl.makeXRCompatible()
+ const layer = new XRWebGLLayer(session,gl)
+ session.updateRenderState({ baseLayer:layer })
+ const refSpace = await session.requestReferenceSpace("local")
+
+ let lastX = 0, lastY = 0
+
+ function onXRFrame(time, frame){
+   const session = frame.session
+   const pose = frame.getViewerPose(refSpace)
+
+   gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer)
+   gl.clearColor(0,0,0,1)
+   gl.clear(gl.COLOR_BUFFER_BIT)
+
+   // читаем джойстик левого контроллера
+   for(const source of session.inputSources){
+     if(source.gamepad){
+       const gp = source.gamepad
+       // gp.axes[0] = x, gp.axes[1] = y
+       let x = parseFloat(gp.axes[0].toFixed(2))
+       let y = parseFloat(-gp.axes[1].toFixed(2)) // инвертируем Y чтобы вперед = положительно
+
+       // отправляем только если изменилось более чем на 0.05
+       if(Math.abs(x - lastX) > 0.05 || Math.abs(y - lastY) > 0.05){
+         fetch(`http://${CAR_IP}/cmd?x=${x}&y=${y}`)
+         lastX = x
+         lastY = y
+       }
+     }
+   }
+
+   session.requestAnimationFrame(onXRFrame)
+ }
+
+ session.requestAnimationFrame(onXRFrame)
+}
+
+</script>
+</body>
+</html>
